@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import type { BoardDetail, CardDetail, Point } from '../api/types'
+import type { BoardDetail, BucketDetail, CardDetail, Point, Rect } from '../api/types'
 import type { SearchResult } from './BoardSearch'
 import { keyTargetIgnored, shortcut } from './keys'
 import { CARD_HEIGHT, CARD_WIDTH } from './layout'
 import { reducedMotion } from './motion'
-import { foundByNumber, labelsByCard, matchCard, searchTerms, type SearchField } from './search'
+import { foundByNumber, labelsByCard, matchBucket, matchCard, searchTerms, type SearchField } from './search'
 
-/** A scroll to a card asked for, done after the next render (see useReveal). */
+/** A scroll to a card or bucket asked for, done after the next render (see useReveal). */
 interface Reveal {
   /** Scroll after the next render, once the list of results has its new size. */
   pending: boolean
@@ -26,13 +26,15 @@ interface BoardSearchOptions {
   filterFaded: (card: CardDetail) => boolean
   /** Opens a card, as a card opens anywhere. */
   expand: (id: string) => void
+  /** Shows a bucket picked from the results in front of the others (here only). */
+  showBucket: (id: string) => void
 }
 
 /**
  * The board search (BoardSearch): closed, or its words, the result picked and whether its list of results shows. Not
  * kept either. "/" or Ctrl/Cmd+F opens it.
  */
-export function useBoardSearch({ board, visibleCards, collapsedIds, filterFaded, expand }: BoardSearchOptions) {
+export function useBoardSearch({ board, visibleCards, collapsedIds, filterFaded, expand, showBucket }: BoardSearchOptions) {
   /** Null when closed; `current` null: the first result. */
   const [search, setSearch] = useState<{ query: string; current: string | null; listOpen: boolean } | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -84,20 +86,25 @@ export function useBoardSearch({ board, visibleCards, collapsedIds, filterFaded,
   }, [visibleCards, terms, cardLabels])
   // The results are the matches the filters let through, in board order (bucket by bucket, loose cards last), after
   // the cards found by their number.
+  // Buckets found by their name come between those, collapsed ones too.
   const shown = board.cards.filter((n) => matches.has(n.id) && !filterFaded(n))
-  const results: SearchResult[] = [...shown.filter((n) => foundByNumber(n, terms)), ...shown.filter((n) => !foundByNumber(n, terms))].map((card) => ({
-    card,
-    fields: matches.get(card.id)!,
-  }))
+  const cardResult = (card: CardDetail): SearchResult => ({ kind: 'card', id: card.id, card, fields: matches.get(card.id)! })
+  const results: SearchResult[] = [
+    ...shown.filter((n) => foundByNumber(n, terms)).map(cardResult),
+    ...board.buckets.filter((b) => matchBucket(b.name, terms)).map((bucket): SearchResult => ({ kind: 'bucket', id: bucket.id, bucket })),
+    ...shown.filter((n) => !foundByNumber(n, terms)).map(cardResult),
+  ]
   /** Cards folded away in collapsed buckets that would be results. */
   const folded = terms.length === 0 ? [] : board.cards.filter((n) => n.bucketId && collapsedIds.has(n.bucketId) && !filterFaded(n) && matchCard(n, terms, cardLabels))
   /** How many matching cards each bucket holds, so the search marks it: the results in it, or the folded ones. */
   const hits = new Map<string, number>()
-  for (const { bucketId } of [...results.map((r) => r.card), ...folded]) {
+  for (const { bucketId } of [...shown, ...folded]) {
     if (bucketId) hits.set(bucketId, (hits.get(bucketId) ?? 0) + 1)
   }
-  /** The result being looked at: the one picked, or else the first. */
-  const current = results.find((r) => r.card.id === search?.current)?.card.id ?? results[0]?.card.id ?? null
+  /** The buckets found by their name. */
+  const named = new Set(results.flatMap((r) => (r.kind === 'bucket' ? [r.id] : [])))
+  /** The result being looked at (a card's or a bucket's id): the one picked, or else the first. */
+  const current = results.find((r) => r.id === search?.current)?.id ?? results[0]?.id ?? null
 
   /** Opens the search with its words selected. An open card stays open; picking a result swaps it for that one. */
   function open() {
@@ -110,7 +117,7 @@ export function useBoardSearch({ board, visibleCards, collapsedIds, filterFaded,
     reveal.current.heading = null
   }
 
-  /** Scrolls to a card after the next render (default: the result being looked at). */
+  /** Scrolls to a card after the next render (default: the result being looked at, a card or a bucket). */
   function revealSoon(id?: string) {
     if (id) reveal.current.id = id
     reveal.current.pending = true
@@ -124,11 +131,12 @@ export function useBoardSearch({ board, visibleCards, collapsedIds, filterFaded,
     results,
     folded,
     hits,
+    named,
     current,
     open,
     close,
     revealSoon,
-    /** The card a scroll was asked for (useReveal), once; null when none was. */
+    /** The card or bucket a scroll was asked for (useReveal), once; null when none was. */
     takeReveal(): string | null {
       const r = reveal.current
       if (!r.pending) return null
@@ -155,20 +163,27 @@ export function useBoardSearch({ board, visibleCards, collapsedIds, filterFaded,
     /** Moves through the results, wrapping around; the board scrolls to the new one. */
     move(direction: 1 | -1) {
       if (!search) return
-      const i = results.findIndex((r) => r.card.id === current)
-      const next = results.length > 0 ? results[(i + direction + results.length) % results.length].card.id : null
-      setSearch({ ...search, current: next, listOpen: true })
+      const i = results.findIndex((r) => r.id === current)
+      const next = results.length > 0 ? results[(i + direction + results.length) % results.length] : null
+      setSearch({ ...search, current: next?.id ?? null, listOpen: true })
+      if (next?.kind === 'bucket') showBucket(next.id)
       revealSoon()
     },
-    /** Opens a result as a card opens anywhere. The search keeps its words, so Escape comes back to the same results. */
+    /**
+     * Opens a result: a card as a card opens anywhere; for a bucket the board moves to it and shows it in front. The
+     * search keeps its words, so Escape comes back to the same results.
+     */
     openResult(id: string) {
       // The opened card takes focus from the search field, so Escape and typing go to it.
       setSearch((s) => s && { ...s, current: id, listOpen: false })
-      expand(id)
+      if (results.some((r) => r.kind === 'bucket' && r.id === id)) {
+        showBucket(id)
+        revealSoon(id)
+      } else expand(id)
     },
     /** A press on a card: when it is a result, it becomes the one being looked at. */
     lookAt(id: string) {
-      if (search && results.some((r) => r.card.id === id)) setSearch({ ...search, current: id, listOpen: false })
+      if (search && results.some((r) => r.id === id)) setSearch({ ...search, current: id, listOpen: false })
     },
     /** Back to the list of results (an open card was closed), with the text cursor at the end of the words. */
     showResults() {
@@ -198,27 +213,39 @@ interface RevealOptions {
   /** Where canvas point 0,0 is in the scrolled area. */
   origin: Point
   cardPoint: (card: CardDetail) => Point
+  /** Where a bucket is shown: its square when collapsed. */
+  bucketShown: (bucket: BucketDetail) => Rect
 }
 
 /**
  * Does the scroll a search asked for after a render. Call it after the board's view (useBoardView), so the scroll
  * position has followed a change of the canvas's top-left first.
  */
-export function useReveal(search: BoardSearchState, { scrollRef, boardTop, board, zoom, origin, cardPoint }: RevealOptions) {
+export function useReveal(search: BoardSearchState, { scrollRef, boardTop, board, zoom, origin, cardPoint, bucketShown }: RevealOptions) {
+  /** Where a card or bucket is on the canvas. */
+  function rectOf(id: string): Rect | null {
+    const card = board.cards.find((n) => n.id === id)
+    if (card) return { ...cardPoint(card), width: CARD_WIDTH, height: CARD_HEIGHT }
+    const bucket = board.buckets.find((b) => b.id === id)
+    return bucket ? bucketShown(bucket) : null
+  }
+
   /**
-   * Scrolls the board so a card is on screen and not under the search, its results or another floating control. When
-   * it has to move, it lands in the middle of the space below the search.
+   * Scrolls the board so a card or bucket is on screen and not under the search, its results or another floating
+   * control. When it has to move, it lands in the middle of the space below the search; a bucket too big for that space
+   * shows its top-left corner, with its name, there.
    */
   function scrollTo(id: string) {
     const el = scrollRef.current
-    const card = board.cards.find((n) => n.id === id)
-    if (!el || !card) return
+    const at = rectOf(id)
+    if (!el || !at) return
     const frame = el.getBoundingClientRect()
     const from = search.heading() ?? { left: el.scrollLeft, top: el.scrollTop }
-    const at = cardPoint(card)
+    const width = at.width * zoom
+    const height = at.height * zoom
     const left = at.x * zoom + origin.x - from.left
     const top = at.y * zoom + origin.y - from.top
-    const box: Box = { left, top, right: left + CARD_WIDTH * zoom, bottom: top + CARD_HEIGHT * zoom }
+    const box: Box = { left, top, right: left + width, bottom: top + height }
     // Floating controls, with a little room around them.
     const around = (node: Element | null | undefined): Box | null => {
       const r = node?.getBoundingClientRect()
@@ -232,11 +259,12 @@ export function useReveal(search: BoardSearchState, { scrollRef, boardTop, board
     const covered = covers.some((r) => r && box.left < r.right && box.right > r.left && box.top < r.bottom && box.bottom > r.top)
     if (!covered && box.left >= 0 && box.top >= 0 && box.right <= el.clientWidth && box.bottom <= el.clientHeight) return
     const area: Box = { left: rail?.right ?? 16, top: stack?.bottom ?? 16, right: el.clientWidth - 16, bottom: el.clientHeight - 16 }
-    const x = (area.left + area.right) / 2
-    const y = Math.max(area.top + (CARD_HEIGHT * zoom) / 2, (area.top + area.bottom) / 2)
+    // Where its top-left corner goes on screen: centered in the area, or at its corner when it doesn't fit.
+    const x = area.left + Math.max(0, (area.right - area.left - width) / 2)
+    const y = area.top + Math.max(0, (area.bottom - area.top - height) / 2)
     const to = {
-      left: Math.min(Math.max(0, (at.x + CARD_WIDTH / 2) * zoom + origin.x - x), el.scrollWidth - el.clientWidth),
-      top: Math.min(Math.max(0, (at.y + CARD_HEIGHT / 2) * zoom + origin.y - y), el.scrollHeight - el.clientHeight),
+      left: Math.min(Math.max(0, at.x * zoom + origin.x - x), el.scrollWidth - el.clientWidth),
+      top: Math.min(Math.max(0, at.y * zoom + origin.y - y), el.scrollHeight - el.clientHeight),
     }
     search.setHeading(to)
     el.scrollTo({ ...to, behavior: reducedMotion() ? 'auto' : 'smooth' })

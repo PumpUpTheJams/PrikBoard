@@ -189,6 +189,7 @@ interface BoardBucketProps {
   count: BucketCount
   dropTarget: boolean
   searchHit: boolean
+  current: boolean
   selected: boolean
   readOnly: boolean
   resizable: boolean
@@ -216,6 +217,8 @@ interface BoardCollapsedBucketProps {
   count: BucketCount
   dropTarget: boolean
   hits: number
+  named: boolean
+  current: boolean
   selected: boolean
   readOnly: boolean
   handlers: BoardItemHandlers

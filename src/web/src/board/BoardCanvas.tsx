@@ -317,7 +317,7 @@ export function BoardCanvas({ board, run, undoHistory, setPaused, remoteDrags = 
     return { collapsedIds, visibleCards: board.cards.filter((n) => !n.bucketId || !collapsedIds.has(n.bucketId)) }
   }, [board.buckets, board.cards])
   const byId = useMemo(() => itemsById(board), [board])
-  const search = useBoardSearch({ board, visibleCards, collapsedIds, filterFaded: filters.faded, expand })
+  const search = useBoardSearch({ board, visibleCards, collapsedIds, filterFaded: filters.faded, expand, showBucket: (id) => toFront(id, false) })
   const { terms, matches, results, current } = search
   const boardView = useBoardView({
     scrollRef,
@@ -807,7 +807,7 @@ export function BoardCanvas({ board, run, undoHistory, setPaused, remoteDrags = 
   const onPage = (id: string, rect: Rect) => kept.has(id) || intersects(near, rect)
   /** Zoomed far out, cards show only their fill, title and tag colors. */
   const far = zoom < FAR_ZOOM
-  useReveal(search, { scrollRef, boardTop, board, zoom, origin, cardPoint })
+  useReveal(search, { scrollRef, boardTop, board, zoom, origin, cardPoint, bucketShown: (b) => (b.collapsed ? collapsedRect(bucketRect(b)) : bucketRect(b)) })
   const pointing = usePointing({ scrollRef, toCanvas, onCursor })
 
   // The others see your pins in what you select, until you select something else (the first ones of a big selection).
@@ -1121,6 +1121,8 @@ export function BoardCanvas({ board, run, undoHistory, setPaused, remoteDrags = 
                       count={countIn(bucket.id)}
                       dropTarget={foldDrop === bucket.id}
                       hits={search.hits.get(bucket.id) ?? 0}
+                      named={search.named.has(bucket.id)}
+                      current={current === bucket.id}
                       selected={isSelected('bucket', bucket.id)}
                       readOnly={readOnly}
                       handlers={itemHandlers}
@@ -1133,7 +1135,8 @@ export function BoardCanvas({ board, run, undoHistory, setPaused, remoteDrags = 
                       rect={rect}
                       count={countIn(bucket.id)}
                       dropTarget={dropTarget?.id === bucket.id || arrangingInto === bucket.id}
-                      searchHit={search.hits.has(bucket.id)}
+                      searchHit={search.hits.has(bucket.id) || search.named.has(bucket.id)}
+                      current={current === bucket.id}
                       selected={isSelected('bucket', bucket.id)}
                       readOnly={readOnly}
                       resizable={selectedBucket?.id === bucket.id}

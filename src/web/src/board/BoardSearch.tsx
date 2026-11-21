@@ -1,23 +1,20 @@
 import { Fragment, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import type { CardDetail } from '../api/types'
+import type { BucketDetail, CardDetail } from '../api/types'
 import { Highlight } from './Highlight'
 import { cardLabel } from './links'
-import { ChevronDownIcon, ChevronUpIcon, CloseIcon, SearchIcon } from './icons'
+import { BucketIcon, ChevronDownIcon, ChevronUpIcon, CloseIcon, SearchIcon } from './icons'
 import type { TagColors } from './tagColors'
 import { excerpt, searchSuggestions, wordsFor, type SearchField, type SearchSuggestion, type SearchTerm, type SearchValues } from './search'
 
-export interface SearchResult {
-  card: CardDetail
-  /** Where the search words were found on it. */
-  fields: SearchField[]
-}
+/** A card the search found, with where its words were found on it, or a bucket found by its name. */
+export type SearchResult = { kind: 'card'; id: string; card: CardDetail; fields: SearchField[] } | { kind: 'bucket'; id: string; bucket: BucketDetail }
 
 interface BoardSearchProps {
   inputRef: RefObject<HTMLInputElement | null>
   query: string
   onQueryChange: (query: string) => void
   terms: SearchTerm[]
-  /** Matching cards that pass the filters, in board order. */
+  /** Matching cards that pass the filters, in board order, and buckets found by their name. */
   results: SearchResult[]
   /** The active result: outlined on the board, highlighted in the list. */
   current: string | null
@@ -52,7 +49,7 @@ export function BoardSearch(props: BoardSearchProps) {
   const [caret, setCaret] = useState<number | null>(null)
   const searching = terms.length > 0
   const showList = listOpen && searching
-  const index = results.findIndex((r) => r.card.id === current)
+  const index = results.findIndex((r) => r.id === current)
   const suggestions = listOpen && caret !== null ? searchSuggestions(query, Math.min(caret, query.length), values) : []
   /** The rest of the first suggestion, greyed out after the text when the cursor is at its end. */
   const ghost = caret === query.length ? suggestions[0]?.rest : undefined
@@ -103,7 +100,7 @@ export function BoardSearch(props: BoardSearchProps) {
           aria-expanded={showList}
           aria-controls="board-search-results"
           aria-activedescendant={showList && current ? `search-result-${current}` : undefined}
-          placeholder="Search titles, tags, content, people, #numbers…"
+          placeholder="Search titles, tags, content, people, buckets, #numbers…"
           title="Keep a word to one field with a prefix: tag:ui, assignee:name, creator:name or color:red"
           autoComplete="off"
           spellCheck={false}
@@ -197,29 +194,47 @@ export function BoardSearch(props: BoardSearchProps) {
           <ul ref={listRef} id="board-search-results" className="search-result-list" role="listbox" aria-label="Search results">
             {results.length === 0 ? (
               <li className="search-empty" role="presentation">
-                {faded > 0 ? 'None of the cards the filters show' : folded > 0 ? 'No open card' : 'No card on this board'} matches “{query.trim()}”.
+                {faded > 0 ? 'None of the cards the filters show' : folded > 0 ? 'No open card' : 'Nothing on this board'} matches “{query.trim()}”.
               </li>
             ) : (
-              results.map(({ card, fields }) => (
+              results.map((result) => (
                 <li
-                  key={card.id}
-                  id={`search-result-${card.id}`}
-                  data-result={card.id}
+                  key={result.id}
+                  id={`search-result-${result.id}`}
+                  data-result={result.id}
                   role="option"
-                  aria-selected={card.id === current}
-                  className={`search-result${card.id === current ? ' active' : ''}`}
-                  onClick={() => onOpen(card.id)}
+                  aria-selected={result.id === current}
+                  className={`search-result${result.kind === 'bucket' ? ' bucket-result' : ''}${result.id === current ? ' active' : ''}`}
+                  onClick={() => onOpen(result.id)}
                 >
-                  <span className={`link-swatch fill-${card.color.toLowerCase()}`} aria-hidden="true" />
-                  <span className="search-result-text">
-                    <span className="search-result-title">
-                      <Highlight text={cardLabel(card)} terms={terms} field="title" />
-                    </span>
-                    <span className="search-result-where">
-                      <FoundIn fields={fields} terms={terms} />
-                    </span>
-                  </span>
-                  <span className="search-result-bucket">{bucketName(card)}</span>
+                  {result.kind === 'bucket' ? (
+                    <>
+                      <span className="search-result-icon" aria-hidden="true">
+                        <BucketIcon size={14} />
+                      </span>
+                      <span className="search-result-text">
+                        <span className="search-result-title">
+                          <Highlight text={result.bucket.name} terms={terms} field="title" />
+                        </span>
+                        <span className="search-result-where">
+                          <span className="search-where-label">{result.bucket.collapsed ? 'Collapsed bucket' : 'Bucket'}</span>
+                        </span>
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className={`link-swatch fill-${result.card.color.toLowerCase()}`} aria-hidden="true" />
+                      <span className="search-result-text">
+                        <span className="search-result-title">
+                          <Highlight text={cardLabel(result.card)} terms={terms} field="title" />
+                        </span>
+                        <span className="search-result-where">
+                          <FoundIn fields={result.fields} terms={terms} />
+                        </span>
+                      </span>
+                      <span className="search-result-bucket">{bucketName(result.card)}</span>
+                    </>
+                  )}
                 </li>
               ))
             )}
