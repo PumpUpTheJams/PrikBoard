@@ -1154,6 +1154,26 @@ main {
   color: var(--text);
 }
 
+/* The name edited in place (double-click it), in the name bar's own type. */
+.bucket-head.editing {
+  cursor: default;
+}
+
+.bucket-name-input {
+  min-width: 0;
+  max-width: 100%;
+  height: 22px;
+  margin: 0 0 0 -4px;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  outline: none;
+  background: var(--panel);
+  color: var(--text);
+  caret-color: var(--text);
+  font: inherit;
+}
+
 .count {
   flex: none;
   padding: 2px 7px;
@@ -3077,6 +3097,47 @@ a.button.primary:hover {
 
 .sign-in-card .sign-in-error {
   color: var(--danger);
+}
+
+/* On a phone the card almost fills the screen, with bigger type and buttons to thumb. */
+@media (max-width: 600px) {
+  .sign-in {
+    padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+
+  .sign-in-card {
+    justify-content: center;
+    gap: 20px;
+    width: 100%;
+    min-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 40px 24px;
+    border-radius: 20px;
+    font-size: 16px;
+  }
+
+  .sign-in-card .board-tile.large {
+    width: 72px;
+    height: 72px;
+    border-radius: 16px;
+  }
+
+  .sign-in-card h1 {
+    font-size: 30px;
+  }
+
+  .sign-in-providers {
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  .sign-in-card .sign-in-providers a.button,
+  .sign-in-card .sign-in-providers button {
+    height: auto;
+    padding: 15px 16px;
+    border-radius: 12px;
+    font-size: 16px;
+  }
 }
 
 .status-inline {
@@ -7761,6 +7822,11 @@ button.picker-color:hover,
   display: flex;
   align-items: flex-start;
   gap: 8px;
+}
+
+/* A double-tap opens the label or component in its editor (useDoubleTap), so it mustn't zoom the page instead. */
+.double-tap {
+  touch-action: manipulation;
 }
 
 .m-label .label {

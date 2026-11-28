@@ -19,6 +19,7 @@ import { ops } from '../board/ops'
 import { MAX_ASSIGNEES } from '../board/tags'
 import type { TagColors } from '../board/tagColors'
 import { TagPicker } from '../board/TagPicker'
+import { useDoubleTap } from '../board/useDoubleTap'
 import { created, snap, step, target, type RecordingRun } from '../board/undo'
 import { AvatarStack } from '../components/Avatar'
 import { ComponentEditor, type ComponentDraft } from './ComponentEditor'
@@ -244,15 +245,7 @@ export function CardScreen({ board, card, fresh, onFreshDone, tagColors, run, no
       <div className="m-scroll m-stack">
         {stack.map(({ component, image, label }) =>
           label ? (
-            <div key={label.id} className="m-label">
-              {/* Links work by the browser's own click here, and the text takes the width of the screen. */}
-              <LabelView label={{ ...label, wrapWidth: null, minHeight: null }} readOnly />
-              {!readOnly && (
-                <button type="button" className="band-button icon" aria-label="Edit label" title="Edit label" onClick={() => setEditingLabel(label)}>
-                  <PencilIcon />
-                </button>
-              )}
-            </div>
+            <LabelRow key={label.id} label={label} onEdit={readOnly ? undefined : () => setEditingLabel(label)} />
           ) : component ? (
             // Shown, not edited, here: its edit button opens it in the editor. Checklist items can still be ticked off.
             <ComponentFrame
@@ -411,4 +404,20 @@ export function CardScreen({ board, card, fresh, onFreshDone, tagColors, run, no
 const kindHint: Record<CardComponentKind, string> = {
   Checklist: 'Items to tick off',
   Links: 'Web pages or other cards',
+}
+
+/** A label in the card's list, with its edit button; a double-tap edits it too (not on a link, which it follows). */
+function LabelRow({ label, onEdit }: { label: LabelDetail; onEdit: (() => void) | undefined }) {
+  const doubleTap = useDoubleTap(onEdit)
+  return (
+    <div className={`m-label${onEdit ? ' double-tap' : ''}`} {...doubleTap}>
+      {/* Links work by the browser's own click here, and the text takes the width of the screen. */}
+      <LabelView label={{ ...label, wrapWidth: null, minHeight: null }} readOnly />
+      {onEdit && (
+        <button type="button" className="band-button icon" aria-label="Edit label" title="Edit label" onClick={onEdit}>
+          <PencilIcon />
+        </button>
+      )}
+    </div>
+  )
 }

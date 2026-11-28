@@ -6,6 +6,7 @@ import type { SearchTerm } from './search'
 import { CloseIcon, LinkIcon, CardIcon, PencilIcon, PullRequestIcon, TrashIcon } from './icons'
 import { isCardId, linkedCard, cardLabel, cardPath, cardRoute, webUrl, type CardRoute } from './links'
 import { ResizeHandles } from './ResizeHandles'
+import { useDoubleTap } from './useDoubleTap'
 
 interface ComponentFrameProps {
   component: CardComponent
@@ -48,6 +49,9 @@ export function ComponentFrame(props: ComponentFrameProps) {
   if (lifted) classes.push('lifted')
   if (matched) classes.push('matched')
   if (!rect) classes.push('stacked')
+  // Where it has an edit button (the mobile card), a double-tap does the same.
+  if (onEdit) classes.push('double-tap')
+  const doubleTap = useDoubleTap(onEdit)
 
   return (
     <section
@@ -55,6 +59,7 @@ export function ComponentFrame(props: ComponentFrameProps) {
       style={rect ? { left: rect.x, top: rect.y, width: rect.width, height: rect.height } : undefined}
       aria-label={component.title ?? label}
       data-component={component.id}
+      {...doubleTap}
     >
       <header className="component-head" title={readOnly || !onHeadPointerDown ? undefined : 'Drag to move'} onPointerDown={onHeadPointerDown}>
         <Icon size={14} />
