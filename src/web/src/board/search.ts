@@ -7,7 +7,8 @@ import { componentKinds } from './componentKinds'
  * components. "Quoted words" are looked for together, and a prefix keeps a word to one field: `tag:ui`,
  * `assignee:jimmy`, `creator:jimmy` or `color:red` (the fill's name or a plain color word; only with the prefix).
  * A card's number finds it: `415` finds MPCT-415 (and the cards that have 415 in their text), never MPCT-1415, and
- * `#415` finds only that card. Cards found by their number come first.
+ * `#415` finds only that card. Cards found by their number come first. A bucket is found by its name, when it has
+ * every word and none is kept to a field or a number (matchBucket).
  */
 
 /** Lower case without accents, so "cafe" finds "café". */
@@ -208,7 +209,10 @@ export function fieldRanges(text: string, terms: SearchTerm[], kind: SearchField
 }
 
 /** Whether a card is found by its number: a term that is its number (`415`, `#415`). */
-export const foundByNumber = (card: CardDetail, terms: SearchTerm[]) => terms.some((t) => isNumber(t.text) && found(t, 'id', card.readableId))
+/** Whether a bucket's name has every word; a word kept to a card's field (`tag:ui`) or number (`#415`) never finds one. */
+export const matchBucket = (name: string, terms: SearchTerm[]) => terms.length > 0 && terms.every((t) => !t.field && fold(name).includes(t.text))
+
+export const foundByNumber =(card: CardDetail, terms: SearchTerm[]) => terms.some((t) => isNumber(t.text) && found(t, 'id', card.readableId))
 
 /** The text in a component: its title, checklist items, and its links' titles and web addresses. */
 function componentTexts(component: CardComponent): string[] {

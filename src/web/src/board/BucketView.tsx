@@ -48,6 +48,8 @@ interface BucketViewProps {
   /** Drawn above the others, with what is in it. */
   dropTarget: boolean
   searchHit: boolean
+  /** The search result being looked at. */
+  current: boolean
   selected: boolean
   readOnly: boolean
   /** Shows its resize handles (it is the one item selected). */
@@ -64,12 +66,12 @@ interface BucketViewProps {
 
 /** A bucket on the board: an outlined rectangle with its name and counts at the top. */
 export function BucketView(props: BucketViewProps) {
-  const { bucket, rect, dropTarget, searchHit, selected, readOnly, resizable, onPress, onGrab, onPick, onToggle, onResize } = props
+  const { bucket, rect, dropTarget, searchHit, current, selected, readOnly, resizable, onPress, onGrab, onPick, onToggle, onResize } = props
   const contents = contentsOf(props.count)
   return (
     <section
       aria-label={bucket.name}
-      className={classes('bucket', dropTarget && 'drop-target', searchHit && 'search-hit', selected && 'selected')}
+      className={classes('bucket', dropTarget && 'drop-target', searchHit && 'search-hit', current && 'search-current', selected && 'selected')}
       style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}
       onPointerDown={onPress}
     >
@@ -113,6 +115,9 @@ interface CollapsedBucketViewProps {
   dropTarget: boolean
   /** How many cards folded away in it match the search. */
   hits: number
+  /** The search found it by its name; `current`: it is the result being looked at. */
+  named: boolean
+  current: boolean
   selected: boolean
   readOnly: boolean
   /** A press on it, which moves it. */
@@ -121,7 +126,7 @@ interface CollapsedBucketViewProps {
 }
 
 /** A collapsed bucket: a square in its top-right corner with its name and what is inside. */
-export function CollapsedBucketView({ bucket, rect, count, dropTarget, hits, selected, readOnly, onGrab, onToggle }: CollapsedBucketViewProps) {
+export function CollapsedBucketView({ bucket, rect, count, dropTarget, hits, named, current, selected, readOnly, onGrab, onToggle }: CollapsedBucketViewProps) {
   const contents = contentsOf(count)
   const square = collapsedRect(rect)
   const found = hits === 0 ? '' : hits === 1 ? '1 card inside matches the search' : `${hits} cards inside match the search`
@@ -129,7 +134,7 @@ export function CollapsedBucketView({ bucket, rect, count, dropTarget, hits, sel
     <section
       aria-label={`${bucket.name} (collapsed, ${contents.label}${found && `; ${found}`})`}
       data-fold={bucket.id}
-      className={classes('bucket-collapsed', dropTarget && 'drop-target', hits > 0 && 'search-hit', selected && 'selected')}
+      className={classes('bucket-collapsed', dropTarget && 'drop-target', (hits > 0 || named) && 'search-hit', current && 'search-current', selected && 'selected')}
       style={{ left: square.x, top: square.y, width: square.width, height: square.height }}
       title={found ? `${found}. Open the bucket to see them` : 'Drag to move the bucket'}
       onPointerDown={onGrab}

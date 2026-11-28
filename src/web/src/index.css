@@ -5929,6 +5929,19 @@ button.picker-color:hover,
   min-width: 0;
 }
 
+/* A bucket found by its name: its outline where a card's fill would be. */
+.search-result-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  color: var(--muted);
+}
+
+.search-result.active .search-result-icon {
+  color: var(--accent);
+}
+
 .search-result-title,
 .search-result-where {
   overflow: hidden;
@@ -6045,6 +6058,13 @@ button.picker-color:hover,
 }
 
 /* The result being looked at, on the board and in the minimap; components in the open card where the words were found. */
+/* The bucket picked in the search's results. */
+.bucket.search-current,
+.bucket-collapsed.search-current {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
 .card.search-current {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
