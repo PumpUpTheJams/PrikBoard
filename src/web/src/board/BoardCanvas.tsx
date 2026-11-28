@@ -190,8 +190,13 @@ export function BoardCanvas({ board, run, undoHistory, setPaused, remoteDrags = 
   const [titleEdit, setTitleEdit] = useState<{ id: string; caret?: number } | null>(null)
   /** The card whose title the current press started on: a click there (no drag) edits the title. */
   const titlePress = useRef<string | null>(null)
-  /** The cards or labels the last two presses were on (null: something else): the canvas gets the double-click, and expands that card or edits that label. */
+  /**
+   * The cards or labels the last two presses were on, or a bucket's name as `name:{id}` (null: something else): the
+   * canvas gets the double-click, and expands that card, edits that label or renames that bucket in place.
+   */
   const cardPresses = useRef<[string | null, string | null]>([null, null])
+  /** The bucket whose name is being edited in place. */
+  const [bucketNameEdit, setBucketNameEdit] = useState<string | null>(null)
   const [gesture, setGesture] = useState<Gesture | null>(null)
   /** Whether the drag in progress has become a shake (cards shaken together line up in a grid). */
   const shaken = useRef(shakeDetector())
@@ -482,14 +487,15 @@ export function BoardCanvas({ board, run, undoHistory, setPaused, remoteDrags = 
     }
     // With Space held, the press goes on to the canvas, which pans.
     if (e.button !== 0 || tool !== 'select' || spaceHeld) return
-    cardPresses.current = [cardPresses.current[1], kind === 'card' || kind === 'label' ? id : null]
+    const onName = kind === 'bucket' && e.target instanceof Element && e.target.closest('.bucket-head') !== null
+    cardPresses.current = [cardPresses.current[1], kind === 'card' || kind === 'label' ? id : onName ? `name:${id}` : null]
     labelEdit.pressLabel(kind === 'label' ? e : null)
     // Viewers follow a label's links by the browser's own click, since nothing holds the pointer for them.
     if (readOnly && kind === 'label' && linkUnder(e.target)) return
     e.stopPropagation()
     e.preventDefault()
     // preventDefault keeps focus where it is, so let a title being edited go (it saves on blur).
-    if (titleEdit && document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    if ((titleEdit || bucketNameEdit) && document.activeElement instanceof HTMLElement) document.activeElement.blur()
     if (kind === 'card') search.lookAt(id)
     // Buckets and loose drawings come to the front when pressed, for viewers here only.
     const pressed = itemKindOf[kind]
@@ -741,6 +747,8 @@ export function BoardCanvas({ board, run, undoHistory, setPaused, remoteDrags = 
       toFront(bucket.id)
     },
     toggleBucket: (bucket) => edits.toggleCollapsed(bucket),
+    renameBucket: (bucket, name) => void settle(...ops.renameBucket(bucket, name)),
+    bucketNameDone: () => setBucketNameEdit(null),
   })
   /** What the hidden list of every card calls back (CardIndex): a card focused there is selected and brought on screen. */
   const indexHandlers = useStableHandlers({
@@ -1071,12 +1079,16 @@ export function BoardCanvas({ board, run, undoHistory, setPaused, remoteDrags = 
               pan.start(e)
             }}
             onPointerDown={onCanvasPointerDown}
-            // A double-click on a card opens it; anywhere else on the board it closes the open card.
+            // A double-click on a card opens it, on a label edits it and on a bucket's name renames it there; anywhere else
+            // on the board it closes the open card.
             onDoubleClick={() => {
               const [first, second] = cardPresses.current
-              const label = second && first === second ? board.labels.find((l) => l.id === second) : undefined
+              const twice = second && first === second ? second : null
+              const label = twice ? board.labels.find((l) => l.id === twice) : undefined
               if (label) labelEdit.doubleClick(label, readOnly)
-              else if (second && first === second) expand(second)
+              else if (twice?.startsWith('name:')) {
+                if (!readOnly) setBucketNameEdit(twice.slice('name:'.length))
+              } else if (twice) expand(twice)
               else if (expanded) closeExpanded()
             }}
             onPointerMove={onCanvasPointerMove}
@@ -1137,6 +1149,7 @@ export function BoardCanvas({ board, run, undoHistory, setPaused, remoteDrags = 
                       selected={isSelected('bucket', bucket.id)}
                       readOnly={readOnly}
                       resizable={selectedBucket?.id === bucket.id}
+                      editingName={bucketNameEdit === bucket.id}
                       handlers={itemHandlers}
                     />,
                     ...itemViews(bucket.id),
@@ -1181,7 +1194,8 @@ export function BoardCanvas({ board, run, undoHistory, setPaused, remoteDrags = 
               <ItemPanels
                 board={board}
                 zoom={zoom}
-                bucket={panelBucket}
+                // Not while its name is edited in place, which is all a double-click on the name asks for.
+                bucket={bucketNameEdit === panelBucket?.bucket.id ? undefined : panelBucket}
                 fresh={!!selection?.fresh}
                 onSaveBucket={(bucket, { name = bucket.name }) => settle(...ops.renameBucket(bucket, name))}
                 onDeleteBucket={(bucket) => {

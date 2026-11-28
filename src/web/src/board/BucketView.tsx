@@ -1,6 +1,7 @@
-import type { MouseEvent, PointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import type { BucketDetail, Rect, ResizeHandle } from '../api/types'
 import { plural } from '../components/plural'
+import { keepPress } from './gesture'
 import { CardIcon, ChevronDownIcon, ChevronUpIcon, ImageIcon, LabelIcon, PenIcon } from './icons'
 import { collapsedRect } from './layout'
 import { ResizeHandles } from './ResizeHandles'
@@ -60,11 +61,18 @@ interface BucketViewProps {
   onPick: (e: MouseEvent) => void
   onToggle: () => void
   onResize: (e: PointerEvent<HTMLElement>, handle: ResizeHandle) => void
+  /** Its name is being edited in place (the board starts this on a double-click on the name). */
+  editingName?: boolean
+  /** Saves a new name (not for viewers). */
+  onRename?: (name: string) => void
+  /** Editing the name ended (saved or canceled). */
+  onNameDone?: () => void
 }
 
 /** A bucket on the board: an outlined rectangle with its name and counts at the top. */
 export function BucketView(props: BucketViewProps) {
   const { bucket, rect, dropTarget, searchHit, selected, readOnly, resizable, onPress, onGrab, onPick, onToggle, onResize } = props
+  const { editingName, onRename, onNameDone } = props
   const contents = contentsOf(props.count)
   return (
     <section
@@ -76,19 +84,28 @@ export function BucketView(props: BucketViewProps) {
       {(['n', 'e', 's', 'w'] as const).map((side) => (
         <span key={side} className={`bucket-rim ${side}`} aria-hidden="true" onPointerDown={onGrab} />
       ))}
-      <button
-        type="button"
-        className="bucket-head"
-        title="Drag to move the bucket and its cards"
-        onPointerDown={onGrab}
-        // A Shift or Ctrl/Cmd press that toggled the selection also ends in a click: onPick ignores it.
-        onClick={onPick}
-      >
-        <span className="bucket-name">{bucket.name}</span>
-        <span className="bucket-counts" aria-label={contents.label}>
-          <BucketCounts contents={contents} className="count" />
-        </span>
-      </button>
+      {editingName && onRename ? (
+        <div className="bucket-head editing">
+          <BucketNameInput value={bucket.name} onSave={onRename} onDone={() => onNameDone?.()} />
+          <span className="bucket-counts" aria-label={contents.label}>
+            <BucketCounts contents={contents} className="count" />
+          </span>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="bucket-head"
+          title={readOnly ? 'Drag to move the bucket and its cards' : 'Drag to move the bucket and its cards; double-click its name to rename it'}
+          onPointerDown={onGrab}
+          // A Shift or Ctrl/Cmd press that toggled the selection also ends in a click: onPick ignores it.
+          onClick={onPick}
+        >
+          <span className="bucket-name">{bucket.name}</span>
+          <span className="bucket-counts" aria-label={contents.label}>
+            <BucketCounts contents={contents} className="count" />
+          </span>
+        </button>
+      )}
       {!readOnly && (
         <button
           type="button"
@@ -103,6 +120,55 @@ export function BucketView(props: BucketViewProps) {
       )}
       {!readOnly && resizable && <ResizeHandles onPointerDown={onResize} />}
     </section>
+  )
+}
+
+/**
+ * The bucket's name edited in place, all of it selected: Enter (or clicking elsewhere) saves, Escape cancels. Presses
+ * (except the middle button's, which pans) and double-clicks stay inside, so selecting text doesn't move the bucket.
+ */
+function BucketNameInput({ value, onSave, onDone }: { value: string; onSave: (name: string) => void; onDone: () => void }) {
+  const [draft, setDraft] = useState(value)
+  const done = useRef(false)
+  const input = useRef<HTMLInputElement>(null)
+
+  useLayoutEffect(() => {
+    input.current?.focus({ preventScroll: true })
+    input.current?.select()
+  }, [])
+
+  function finish(save: boolean) {
+    if (done.current) return
+    done.current = true
+    const name = draft.trim()
+    // A bucket always has a name: an empty one keeps the old.
+    if (save && name && name !== value) onSave(name)
+    onDone()
+  }
+
+  return (
+    <input
+      ref={input}
+      className="bucket-name-input"
+      aria-label="Bucket name"
+      value={draft}
+      maxLength={100}
+      size={Math.max(4, draft.length + 1)}
+      onChange={(e) => setDraft(e.target.value)}
+      onPointerDown={keepPress}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          finish(true)
+        } else if (e.key === 'Escape') {
+          // Only the edit, not the board's selection.
+          e.stopPropagation()
+          finish(false)
+        }
+      }}
+      onBlur={() => finish(true)}
+    />
   )
 }
 

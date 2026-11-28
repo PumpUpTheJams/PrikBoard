@@ -34,6 +34,8 @@ export interface BoardItemHandlers {
   bucketPress: (e: PointerEvent<HTMLElement>, bucket: BucketDetail) => void
   pickBucket: (e: MouseEvent, bucket: BucketDetail) => void
   toggleBucket: (bucket: BucketDetail) => void
+  renameBucket: (bucket: BucketDetail, name: string) => void
+  bucketNameDone: () => void
 }
 
 interface BoardCardProps {
@@ -192,6 +194,8 @@ interface BoardBucketProps {
   selected: boolean
   readOnly: boolean
   resizable: boolean
+  /** Its name is being edited in place. */
+  editingName: boolean
   handlers: BoardItemHandlers
 }
 
@@ -206,6 +210,8 @@ export const BoardBucket = memo(function BoardBucket({ bucket, handlers: h, ...s
       onPick={(e) => h.pickBucket(e, bucket)}
       onToggle={() => h.toggleBucket(bucket)}
       onResize={(e, handle) => h.pointerDown(e, 'resize', bucket.id, { handle })}
+      onRename={shown.readOnly ? undefined : (name) => h.renameBucket(bucket, name)}
+      onNameDone={h.bucketNameDone}
     />
   )
 })
